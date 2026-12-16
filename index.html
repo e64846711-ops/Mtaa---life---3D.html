@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Open Mtaa Life</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
+body{background:#111;overflow:hidden;font-family:sans-serif;color:#fff}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:10}
+.panel{background:rgba(0,0,0,.75);border:2px solid #00e676;padding:8px 12px;border-radius:10px;font-weight:bold}
+#cash{color:#00e676;font-size:18px}
+#wanted{color:#ffca28;font-size:17px;letter-spacing:2px;margin-top:3px}
+#status{font-size:12px;color:#ddd;margin-top:3px}
+#mission{background:rgba(0,0,0,.75);border:2px solid #ff9100;padding:8px 12px;border-radius:10px;max-width:200px;font-size:12px}
+#mission b{color:#ff9100;display:block;margin-bottom:2px}
+#controls{position:fixed;bottom:18px;left:18px;right:18px;display:flex;justify-content:space-between;align-items:flex-end;z-index:20;pointer-events:none}
+.dpad{display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(3,54px);gap:6px;pointer-events:auto}
+.btn{background:rgba(255,255,255,.2);border:2px solid rgba(255,255,255,.5);border-radius:14px;color:#fff;font-size:20px;font-weight:bold;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
+.btn:active,.btn.active{background:rgba(0,230,118,.6);border-color:#00e676}
+.actions{display:flex;flex-direction:column;gap:12px;pointer-events:auto}
+.act{width:72px;height:72px;border-radius:50%;font-size:12px;text-align:center;background:rgba(255,145,0,.35);border:2px solid #ff9100}
+.sprint{background:rgba(0,176,255,.35);border-color:#00b0ff}
+#toast{position:fixed;top:85px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.85);color:#ffca28;padding:8px 16px;border-radius:20px;font-weight:bold;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:30}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div class="panel">
+    <div id="cash">KES 500</div>
+    <div id="wanted">☆☆☆☆☆</div>
+    <div id="status">HP: 100% | On Foot</div>
+  </div>
+  <div id="mission"><b>MTAA HUSTLE</b>Collect KES cash or hijack a Matatu to pick up passengers!</div>
+</div>
+<div id="toast">Welcome to Nairobi Mtaa!</div>
+<canvas id="game"></canvas>
+<div id="controls">
+  <div class="dpad">
+    <div></div><div class="btn" data-k="ArrowUp">▲</div><div></div>
+    <div class="btn" data-k="ArrowLeft">◀</div><div></div><div class="btn" data-k="ArrowRight">▶</div>
+    <div></div><div class="btn" data-k="ArrowDown">▼</div><div></div>
+  </div>
+  <div class="actions">
+    <div class="btn act" id="actBtn">ENTER<br>MATATU</div>
+    <div class="btn act sprint" data-k="Shift">BOOST /<br>SPRINT</div>
+  </div>
+</div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+function resize(){c.width=window.innerWidth;c.height=window.innerHeight;}
+window.addEventListener('resize',resize);resize();
+
+const W=2400,SP=600,RW=130;
+let cash=500,wanted=0,wTimer=0,tTimer=0;
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.opacity=1;clearTimeout(tTimer);tTimer=setTimeout(()=>t.style.opacity=0,2500);}
+
+const keys={};
+window.addEventListener('keydown',e=>{keys[e.key]=true;if(e.key==='e'||e.key==='E'||e.key===' ')toggleCar();});
+window.addEventListener('keyup',e=>keys[e.key]=false);
+
+document.querySelectorAll('.btn[data-k]').forEach(b=>{
+  const k=b.dataset.k;
+  const on=e=>{e.preventDefault();keys[k]=true;b.classList.add('active');};
+  const off=e=>{e.preventDefault();keys[k]=false;b.classList.remove('active');};
+  b.addEventListener('touchstart',on,{passive:false});b.addEventListener('touchend',off);
+  b.addEventListener('mousedown',on);b.addEventListener('mouseup',off);
+});
+document.getElementById('actBtn').addEventListener('touchstart',e=>{e.preventDefault();toggleCar();});
+document.getElementById('actBtn').addEventListener('mousedown',e=>{e.preventDefault();toggleCar();});
+
+const p={x:600,y:600,r:14,a:0,spd:3.5,hp:100,car:null};
+const blds=[],cols=['#37474f','#455a64','#5d4037','#4e342e','#263238','#6d4c41'];
+const lbls=['KIBANDASKI','M-PESA','STAGE','HARDWARE','CLUB','BUTCHERY','CHEMIST','CYBER'];
+for(let gx=0;gx<W;gx+=SP){
+  for(let gy=0;gy<W;gy+=SP){
+    const pad=RW/2+25,sz=SP-RW-50;
+    blds.push({x:gx+pad,y:gy+pad,w:sz,h:sz,col:cols[(gx+gy)%cols.length],lbl:lbls[((gx/SP)+(gy/SP))%lbls.length]});
+  }
+}
+
+const cars=[
+  {x:600,y:480,w:34,h:64,a:Math.PI/2,s:0,max:7.5,col:'#ffea00',name:'Manyanga Matatu',cop:false},
+  {x:1200,y:600,w:34,h:64,a:0,s:0,max:8.0,col:'#00e5ff',name:'Rongai Nganya',cop:false},
+  {x:600,y:1200,w:28,h:52,a:0,s:0,max:9.0,col:'#ff1744',name:'Probox Express',cop:false},
+  {x:1800,y:1200,w:18,h:36,a:Math.PI,s:0,max:10.5,col:'#ff9100',name:'Nduthi (Boda)',cop:false},
+  {x:1200,y:1800,w:32,h:58,a:0,s:0,max:8.8,col:'#ffffff',name:'Karao Cruiser',cop:true}
+];
+
+const cashList=[],peds=[];
+function addCash(){
+  const rl=Math.floor(Math.random()*4)*SP,al=Math.random()*W,hz=Math.random()>.5;
+  cashList.push({x:hz?al:rl,y:hz?rl:al,amt:(Math.floor(Math.random()*5)+1)*100});
+}
+for(let i=0;i<18;i++)addCash();
+
+function addPed(){
+  const rl=Math.floor(Math.random()*4)*SP,al=Math.random()*W,hz=Math.random()>.5;
+  peds.push({x:(hz?al:rl)+(Math.random()*60-30),y:(hz?rl:al)+(Math.random()*60-30),col:`hsl(${Math.random()*360},75%,60%)`});
+}
+for(let i=0;i<15;i++)addPed();
+
+function toggleCar(){
+  if(p.car){
+    p.x=p.car.x+42;p.y=p.car.y;p.car.s=0;
+    toast(`Exited ${p.car.name}`);p.car=null;
+    document.getElementById('actBtn').innerHTML='ENTER<br>MATATU';
+  }else{
+    let best=null,min=75;
+    for(const v of cars){const d=Math.hypot(p.x-v.x,p.y-v.y);if(d<min){min=d;best=v;}}
+    if(best){
+      p.car=best;document.getElementById('actBtn').innerHTML='EXIT<br>RIDE';
+      toast(`Hijacked ${best.name}!`);
+      if(best.cop){wanted=Math.min(5,wanted+2);toast('WANTED! Stole Karao car!');}
+      else if(Math.random()<.4){wanted=Math.min(5,wanted+1);toast('Kanjo spotted you! +1 Star');}
+    }else toast('Walk closer to a Matatu or Boda!');
+  }
+}
+
+function hitBox(rx,ry,rw,rh,cx,cy,cr){
+  const tx=Math.max(rx,Math.min(cx,rx+rw)),ty=Math.max(ry,Math.min(cy,ry+rh));
+  return Math.hypot(cx-tx,cy-ty)<cr;
+}
+
+function update(){
+  const boost=keys['Shift']?1.5:1;
+  if(p.car){
+    const v=p.car;
+    if(keys['ArrowUp']||keys['w'])v.s=Math.min(v.max*boost,v.s+.25);
+    else if(keys['ArrowDown']||keys['s'])v.s=Math.max(-3.5,v.s-.3);
+    else v.s*=.94;
+    if(Math.abs(v.s)>.3){
+      const turn=.055*(v.s>0?1:-1);
+      if(keys['ArrowLeft']||keys['a'])v.a-=turn;
+      if(keys['ArrowRight']||keys['d'])v.a+=turn;
+    }
+    const nx=v.x+Math.sin(v.a)*v.s,ny=v.y-Math.cos(v.a)*v.s;
+    if(!blds.some(b=>hitBox(b.x,b.y,b.w,b.h,nx,ny,22))&&nx>30&&nx<W-30&&ny>30&&ny<W-30){v.x=nx;v.y=ny;}
+    else v.s=-v.s*.4;
+    p.x=v.x;p.y=v.y;
+  }else{
+    let dx=0,dy=0;
+    if(keys['ArrowUp']||keys['w'])dy--;if(keys['ArrowDown']||keys['s'])dy++;
+    if(keys['ArrowLeft']||keys['a'])dx--;if(keys['ArrowRight']||keys['d'])dx++;
+    if(dx||dy){
+      const l=Math.hypot(dx,dy);dx/=l;dy/=l;p.a=Math.atan2(dx,-dy);
+      const nx=p.x+dx*p.spd*boost,ny=p.y+dy*p.spd*boost;
+      if(!blds.some(b=>hitBox(b.x,b.y,b.w,b.h,nx,ny,p.r))){
+        p.x=Math.max(20,Math.min(W-20,nx));p.y=Math.max(20,Math.min(W-20,ny));
+      }
+    }
+  }
+
+  for(const v of cars){
+    if(v===p.car)continue;
+    if(v.cop&&wanted>0){
+      v.a=Math.atan2(p.x-v.x,-(p.y-v.y));
+      const cs=4.2+wanted*.6,nx=v.x+Math.sin(v.a)*cs,ny=v.y-Math.cos(v.a)*cs;
+      if(!blds.some(b=>hitBox(b.x,b.y,b.w,b.h,nx,ny,22))){v.x=nx;v.y=ny;}
+      if(Math.hypot(p.x-v.x,p.y-v.y)<42){
+        p.hp=Math.max(0,p.hp-.4);
+        if(p.hp===0){cash=Math.max(0,cash-300);wanted=0;p.hp=100;p.car=null;p.x=600;p.y=600;toast('BUSTED BY KARAO! Paid KES 300.');}
+      }
+    }else{
+      v.x+=Math.sin(v.a)*2.5;v.y-=Math.cos(v.a)*2.5;
+      if(v.x<50||v.x>W-50||v.y<50||v.y>W-50)v.a+=Math.PI;
+    }
+  }
+
+  for(let i=cashList.length-1;i>=0;i--){
+    if(Math.hypot(p.x-cashList[i].x,p.y-cashList[i].y)<35){
+      cash+=cashList[i].amt;toast(`+KES ${cashList[i].amt} collected!`);cashList.splice(i,1);addCash();
+    }
+  }
+
+  for(let i=peds.length-1;i>=0;i--){
+    if(p.car&&!p.car.cop&&Math.hypot(p.x-peds[i].x,p.y-peds[i].y)<45){
+      if(Math.abs(p.car.s)<4.5){cash+=150;toast('Stage Pickup! +KES 150!');}
+      else{wanted=Math.min(5,wanted+1);toast('Over-speeding! +1 Wanted Star!');}
+      peds.splice(i,1);addPed();
+    }
+  }
+
+  if(wanted>0&&++wTimer>900){wanted--;wTimer=0;if(wanted===0)toast('Escaped the Karao!');}
+  document.getElementById('cash').textContent=`KES ${cash.toLocaleString()}`;
+  document.getElementById('wanted').textContent='★'.repeat(wanted)+'☆'.repeat(5-wanted);
+  document.getElementById('status').textContent=`HP: ${Math.ceil(p.hp)}% | ${p.car?p.car.name:'On Foot'}`;
+}
+
+function draw(){
+  ctx.clearRect(0,0,c.width,c.height);
+  ctx.save();ctx.translate(-(p.x-c.width/2),-(p.y-c.height/2));
+  ctx.fillStyle='#2e3b2f';ctx.fillRect(0,0,W,W);
+  ctx.fillStyle='#212121';
+  for(let pos=0;pos<=W;pos+=SP){ctx.fillRect(0,pos-RW/2,W,RW);ctx.fillRect(pos-RW/2,0,RW,W);}
+  ctx.strokeStyle='#ffca28';ctx.lineWidth=3;ctx.setLineDash([20,20]);
+  for(let pos=0;pos<=W;pos+=SP){
+    ctx.beginPath();ctx.moveTo(0,pos);ctx.lineTo(W,pos);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(pos,0);ctx.lineTo(pos,W);ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  for(const b of blds){
+    ctx.fillStyle=b.col;ctx.fillRect(b.x,b.y,b.w,b.h);
+    ctx.strokeStyle='#111';ctx.lineWidth=4;ctx.strokeRect(b.x,b.y,b.w,b.h);
+    ctx.fillStyle='rgba(255,255,255,.7)';ctx.font='bold 18px sans-serif';ctx.textAlign='center';
+    ctx.fillText(b.lbl,b.x+b.w/2,b.y+b.h/2);
+  }
+  for(const m of cashList){
