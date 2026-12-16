@@ -1,0 +1,454 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MTAA LIFE 3D - KENYA GTA</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#111;font-family:Arial;color:white}
+canvas{display:block}
+#hud{position:absolute;top:10px;left:10px;z-index:5;pointer-events:none}
+.panel{background:#111c;border:1px solid #ffffff55;border-radius:9px;padding:9px;margin-bottom:7px}
+#title{font-size:19px;font-weight:bold;color:#00ff91}
+#stats{font-size:13px;line-height:1.7}
+#mission{color:#ffe66d;font-size:13px}
+#map{position:absolute;right:10px;top:10px;width:115px;height:115px;background:#18251e;border:2px solid white;border-radius:50%;z-index:5}
+#controls{position:absolute;bottom:15px;left:0;width:100%;display:flex;justify-content:space-between;padding:0 14px;z-index:10;pointer-events:none}
+.group{display:flex;gap:8px;align-items:end;pointer-events:auto}
+button{border:1px solid #ffffff88;background:#111c;color:white;border-radius:13px;font-weight:bold;font-size:18px;width:57px;height:57px;touch-action:none}
+button:active{background:#00a66a}
+#actions{display:grid;grid-template-columns:repeat(2,57px);gap:7px}
+#actions button{font-size:12px}
+#leftControls{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:48px 48px;gap:4px}
+#leftControls button{width:48px;height:48px}
+#leftControls button:nth-child(1){grid-column:2}
+#leftControls button:nth-child(2){grid-column:1;grid-row:2}
+#leftControls button:nth-child(3){grid-column:2;grid-row:2}
+#leftControls button:nth-child(4){grid-column:3;grid-row:2}
+#notice{position:absolute;top:37%;width:100%;text-align:center;font-size:22px;font-weight:bold;color:#ffe66d;pointer-events:none}
+#start{position:absolute;inset:0;background:#101b20;z-index:20;display:flex;align-items:center;justify-content:center;text-align:center}
+#start button{width:190px;height:55px;background:#009e62}
+.small{font-size:12px;color:#ddd}
+</style>
+</head>
+<body>
+
+<div id="start">
+<div>
+<h1 style="color:#00ff91">MTAA LIFE 3D 🇰🇪</h1>
+<h2>KENYA GTA EDITION</h2>
+<p>Welcome to your open world.</p>
+<p class="small">Explore • Drive • Earn • Complete missions</p>
+<button onclick="begin()">START GAME</button>
+</div>
+</div>
+
+<div id="hud">
+<div class="panel">
+<div id="title">MTAA LIFE 🇰🇪</div>
+<div id="stats">
+💰 Cash: KSh <span id="cash">1000</span><br>
+❤️ Health: <span id="health">100</span>%<br>
+⭐ Wanted: <span id="wanted">0</span><br>
+🚗 Mode: <span id="mode">Walking</span>
+</div>
+</div>
+<div class="panel" id="mission">MISSION: Find the green marker!</div>
+</div>
+
+<canvas id="map" width="115" height="115"></canvas>
+<div id="notice"></div>
+
+<div id="controls">
+<div class="group">
+<div id="leftControls">
+<button data-key="w">▲</button>
+<button data-key="a">◀</button>
+<button data-key="s">▼</button>
+<button data-key="d">▶</button>
+</div>
+</div>
+<div class="group">
+<div id="actions">
+<button id="jump">JUMP</button>
+<button id="run">RUN</button>
+<button id="enter">ENTER</button>
+<button id="missionBtn">MISSION</button>
+</div>
+</div>
+</div>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+let scene,camera,renderer;
+let player,car,police;
+let cash=1000,health=100,wanted=0;
+let driving=false,started=false;
+let speed=0,vertical=0,onGround=true;
+let missionDone=false;
+let target=new THREE.Vector3(55,0,-55);
+let keys={};
+let messageTimer=0;
+let clock=new THREE.Clock();
+
+const notice=document.getElementById('notice');
+const cashUI=document.getElementById('cash');
+const healthUI=document.getElementById('health');
+const wantedUI=document.getElementById('wanted');
+const modeUI=document.getElementById('mode');
+const missionUI=document.getElementById('mission');
+
+function say(t){
+ notice.textContent=t;
+ messageTimer=3;
+}
+
+function box(x,y,z,w,h,d,color){
+ const m=new THREE.Mesh(
+ new THREE.BoxGeometry(w,h,d),
+ new THREE.MeshStandardMaterial({color})
+ );
+ m.position.set(x,y,z);
+ scene.add(m);
+ return m;
+}
+
+function createCity(){
+ // Grass ground
+ box(0,-0.6,0,500,1,500,0x416d38);
+
+ // Main roads
+ for(let i=-200;i<=200;i+=40){
+ box(i,0,0,12,.15,500,0x292929);
+ box(0,0,i,500,.15,12,0x292929);
+ }
+
+ // Road markings
+ for(let i=-200;i<=200;i+=40){
+ for(let j=-220;j<220;j+=18){
+ box(i,0.1,j,0.4,.03,7,0xffffff);
+ box(j,0.1,i,7,.03,0.4,0xffffff);
+ }
+ }
+
+ // Buildings
+ const colors=[0xb2a28c,0xd6c3a2,0x929e9e,0xb7b7aa,0x887c6b,0xc5a58b];
+
+ for(let x=-180;x<=180;x+=40){
+ for(let z=-180;z<=180;z+=40){
+ if(Math.abs(x)<18||Math.abs(z)<18)continue;
+ let w=13+Math.random()*10;
+ let d=13+Math.random()*10;
+ let h=8+Math.random()*38;
+ box(x,h/2,z,w,h,d,colors[Math.floor(Math.random()*colors.length)]);
+ }
+ }
+
+ // Trees
+ for(let i=0;i<65;i++){
+ let x=(Math.random()-.5)*350;
+ let z=(Math.random()-.5)*350;
+ if(Math.abs(x%40)<12||Math.abs(z%40)<12)continue;
+ box(x,2,z,1.2,4,1.2,0x704020);
+ const tree=new THREE.Mesh(
+ new THREE.SphereGeometry(3,8,8),
+ new THREE.MeshStandardMaterial({color:0x176b28})
+ );
+ tree.position.set(x,5,z);
+ scene.add(tree);
+ }
+}
+
+function makeCar(x,z,color){
+ const g=new THREE.Group();
+ const body=box(0,1,0,4,1.2,7,color);
+ body.position.set(0,1,0);
+ body.parent.remove(body);
+ g.add(body);
+ const roof=box(0,2,0,3.1,1.1,3.5,0x26394b);
+ roof.position.set(0,2,0);
+ g.add(roof);
+
+ for(let x1 of [-1.9,1.9]){
+ for(let z1 of [-2.3,2.3]){
+ const wheel=new THREE.Mesh(
+ new THREE.CylinderGeometry(.7,.7,.4,12),
+ new THREE.MeshStandardMaterial({color:0x111111})
+ );
+ wheel.rotation.z=Math.PI/2;
+ wheel.position.set(x1,.65,z1);
+ g.add(wheel);
+ }
+ }
+ g.position.set(x,0,z);
+ scene.add(g);
+ return g;
+}
+
+function init(){
+ scene=new THREE.Scene();
+ scene.background=new THREE.Color(0x87ceeb);
+ scene.fog=new THREE.Fog(0x87ceeb,100,350);
+
+ camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,700);
+
+ renderer=new THREE.WebGLRenderer({antialias:true});
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+ renderer.shadowMap.enabled=true;
+ document.body.appendChild(renderer.domElement);
+
+ scene.add(new THREE.HemisphereLight(0xffffff,0x445533,2));
+
+ const sun=new THREE.DirectionalLight(0xffffff,2);
+ sun.position.set(100,150,80);
+ scene.add(sun);
+
+ createCity();
+
+ // Player
+ player=new THREE.Group();
+ const body=new THREE.Mesh(
+ new THREE.CapsuleGeometry(.65,1.1,4,8),
+ new THREE.MeshStandardMaterial({color:0x1565c0})
+ );
+ body.position.y=1.3;
+ player.add(body);
+
+ const head=new THREE.Mesh(
+ new THREE.SphereGeometry(.48,16,16),
+ new THREE.MeshStandardMaterial({color:0xd39a70})
+ );
+ head.position.y=2.35;
+ player.add(head);
+
+ player.position.set(5,0,5);
+ scene.add(player);
+
+ car=makeCar(12,5,0xe32636);
+ makeCar(-35,45,0xeeeeee);
+ makeCar(65,-30,0x2196f3);
+ makeCar(-70,-65,0xffc107);
+
+ police=makeCar(-100,100,0x172c82);
+ police.visible=false;
+
+ window.addEventListener('resize',resize);
+ window.addEventListener('keydown',e=>{
+ keys[e.key.toLowerCase()]=true;
+ if(e.key.toLowerCase()==='e')enterCar();
+ if(e.key===' ')jump();
+ });
+ window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+ camera.position.set(0,9,15);
+ animate();
+}
+
+function resize(){
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+}
+
+function begin(){
+ document.getElementById('start').style.display='none';
+ if(!started){
+ started=true;
+ say('Welcome to Nairobi! Find your first mission.');
+ }
+}
+
+function jump(){
+ if(!driving&&onGround){
+ vertical=.19;
+ onGround=false;
+ }
+}
+
+function enterCar(){
+ if(!started)return;
+ if(!driving){
+ if(player.position.distanceTo(car.position)<8){
+ driving=true;
+ player.visible=false;
+ say('You entered your vehicle!');
+ }else say('Move closer to the red car!');
+ }else{
+ driving=false;
+ player.visible=true;
+ player.position.copy(car.position);
+ player.position.x+=5;
+ speed=0;
+ say('You left the vehicle.');
+ }
+}
+
+document.getElementById('enter').onclick=enterCar;
+document.getElementById('jump').onclick=jump;
+
+document.getElementById('run').onpointerdown=()=>{
+ keys.shift=true;
+};
+document.getElementById('run').onpointerup=()=>{
+ keys.shift=false;
+};
+document.getElementById('run').onpointerleave=()=>{
+ keys.shift=false;
+};
+
+document.querySelectorAll('[data-key]').forEach(b=>{
+ const k=b.dataset.key;
+ b.onpointerdown=e=>{e.preventDefault();keys[k]=true};
+ b.onpointerup=()=>keys[k]=false;
+ b.onpointerleave=()=>keys[k]=false;
+ b.oncontextmenu=e=>e.preventDefault();
+});
+
+document.getElementById('missionBtn').onclick=()=>{
+ if(missionDone){
+ say('Mission completed! More adventures coming.');
+ }else{
+ say('Reach the green mission marker to earn KSh 500.');
+ }
+};
+
+function updatePlayer(dt){
+ if(driving){
+ let forward=(keys.w?1:0)-(keys.s?1:0);
+ let turn=(keys.d?1:0)-(keys.a?1:0);
+ speed+=(forward*.035-turn*0)*dt*60;
+ speed*=.985;
+ speed=THREE.MathUtils.clamp(speed,-.35,.65);
+ car.rotation.y-=turn*dt*1.8*Math.sign(speed||1);
+ car.translateZ(-speed*dt*60);
+ car.position.x=THREE.MathUtils.clamp(car.position.x,-230,230);
+ car.position.z=THREE.MathUtils.clamp(car.position.z,-230,230);
+ player.position.copy(car.position);
+ }else{
+ let move=new THREE.Vector3(
+ (keys.d?1:0)-(keys.a?1:0),
+ 0,
+ (keys.s?1:0)-(keys.w?1:0)
+ );
+ if(move.length()>0){
+ move.normalize();
+ const fast=keys.shift?10:5;
+ player.position.addScaledVector(move,fast*dt);
+ player.rotation.y=Math.atan2(move.x,move.z);
+ }
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-230,230);
+ player.position.z=THREE.MathUtils.clamp(player.position.z,-230,230);
+
+ if(!onGround){
+ vertical-=.012*dt*60;
+ player.position.y+=vertical*dt*60;
+ if(player.position.y<=0){
+ player.position.y=0;
+ vertical=0;
+ onGround=true;
+ }
+ }
+ }
+}
+
+function updateMission(){
+ const p=driving?car.position:player.position;
+ if(!missionDone&&p.distanceTo(target)<8){
+ missionDone=true;
+ cash+=500;
+ cashUI.textContent=cash;
+ missionUI.textContent='MISSION COMPLETE! +KSh 500';
+ say('MISSION COMPLETED! +KSh 500');
+ }
+}
+
+function updatePolice(dt){
+ if(wanted>0){
+ police.visible=true;
+ const p=driving?car.position:player.position;
+ const direction=new THREE.Vector3().subVectors(p,police.position);
+ direction.y=0;
+ if(direction.length()>5){
+ direction.normalize();
+ police.position.addScaledVector(direction,dt*(5+wanted*2));
+ police.rotation.y=Math.atan2(direction.x,direction.z);
+ }
+ if(police.position.distanceTo(p)<4){
+ health=Math.max(0,health-dt*5);
+ healthUI.textContent=Math.floor(health);
+ }
+ }else{
+ police.visible=false;
+ }
+}
+
+function drawMap(){
+ const c=document.getElementById('map');
+ const ctx=c.getContext('2d');
+ ctx.clearRect(0,0,115,115);
+ ctx.fillStyle='#253e2b';
+ ctx.fillRect(0,0,115,115);
+ ctx.strokeStyle='#999';
+ for(let i=0;i<115;i+=23){
+ ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,115);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(115,i);ctx.stroke();
+ }
+ const p=driving?car.position:player.position;
+ ctx.fillStyle='#00ff91';
+ ctx.beginPath();
+ ctx.arc(57+p.x*.18,57+p.z*.18,4,0,Math.PI*2);
+ ctx.fill();
+ ctx.fillStyle='#ffe66d';
+ if(!missionDone){
+ ctx.fillRect(57+target.x*.18-3,57+target.z*.18-3,6,6);
+ }
+}
+
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.05);
+
+ if(started){
+ updatePlayer(dt);
+ updateMission();
+ updatePolice(dt);
+
+ const followed=driving?car.position:player.position;
+ const behind=new THREE.Vector3(
+ Math.sin((driving?car.rotation.y:player.rotation.y))*11,
+ 7,
+ Math.cos((driving?car.rotation.y:player.rotation.y))*11
+ );
+ const desired=followed.clone().add(behind);
+ camera.position.lerp(desired,.09);
+ camera.lookAt(followed.x,followed.y+1,followed.z);
+
+ modeUI.textContent=driving?'Driving':'Walking';
+ drawMap();
+
+ if(messageTimer>0){
+ messageTimer-=dt;
+ if(messageTimer<=0)notice.textContent='';
+ }
+ }
+ renderer.render(scene,camera);
+}
+
+init();
+
+// Wanted level demo: press L to increase wanted level.
+window.addEventListener('keydown',e=>{
+ if(e.key.toLowerCase()==='l'){
+ wanted=Math.min(5,wanted+1);
+ wantedUI.textContent=wanted;
+ say('POLICE ALERT! WANTED LEVEL '+wanted);
+ }
+});
+</script>
+</body>
+</html>
