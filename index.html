@@ -1,0 +1,436 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MTAA LIFE 3D - KENYA GTA EDITION</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#87ceeb;font-family:Arial;color:white}
+canvas{display:block}
+#hud{position:fixed;top:12px;right:12px;text-align:right;z-index:5;text-shadow:2px 2px 3px black;pointer-events:none}
+#money{font-size:22px;font-weight:bold;color:#4ade80}
+#health{color:#f87171;font-weight:bold;margin-top:5px}
+#wanted{color:#facc15;font-size:20px;margin-top:5px}
+#location{font-size:12px;margin-top:5px}
+#mapbox{position:fixed;top:12px;left:12px;width:115px;height:115px;border:3px solid white;border-radius:50%;overflow:hidden;z-index:5;background:#263b34}
+#map{width:100%;height:100%}
+#controls{position:fixed;bottom:20px;left:20px;z-index:10;display:flex;gap:12px;align-items:end}
+#joy{width:125px;height:125px;border:2px solid #fff8;background:#ffffff35;border-radius:50%;position:relative;touch-action:none}
+#knob{position:absolute;width:48px;height:48px;left:36px;top:36px;border-radius:50%;background:#ffffffbb}
+#buttons{position:fixed;right:15px;bottom:18px;z-index:10;display:flex;flex-direction:column;gap:9px}
+.btn{width:66px;height:57px;border:2px solid white;border-radius:15px;color:white;background:#1e293bdc;font-size:11px;font-weight:bold;touch-action:manipulation}
+#carBtn{background:#eab308;color:black}
+#runBtn{background:#2563eb}
+#actionBtn{background:#16a34a}
+#jumpBtn{background:#9333ea}
+#toast{position:fixed;top:45%;left:50%;transform:translate(-50%,-50%);background:#111e;color:white;padding:13px 20px;border-radius:12px;z-index:20;opacity:0;transition:opacity .3s;text-align:center;pointer-events:none}
+#start{position:fixed;inset:0;background:linear-gradient(#60a5fa,#166534);z-index:30;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:20px}
+#start h1{font-size:34px;color:#facc15;text-shadow:3px 3px #111}
+#start p{margin:15px;font-size:15px}
+#start button{padding:17px 35px;background:#16a34a;color:white;border:2px solid white;border-radius:12px;font-size:20px;font-weight:bold}
+#mission{position:fixed;bottom:155px;left:50%;transform:translateX(-50%);background:#111c;padding:8px 12px;border-radius:10px;font-size:12px;z-index:5;white-space:nowrap}
+</style>
+</head>
+<body>
+
+<div id="start">
+<h1>🇰🇪 MTAA LIFE 3D</h1>
+<h2>KENYA GTA EDITION</h2>
+<p>Explore Nairobi • Drive Matatus • Escape Police</p>
+<button id="startBtn">START GAME 🎮</button>
+</div>
+
+<div id="mapbox"><canvas id="map" width="115" height="115"></canvas></div>
+
+<div id="hud">
+<div id="money">KES 2,500</div>
+<div id="health">❤️ HEALTH: 100%</div>
+<div id="wanted">WANTED: ☆☆☆☆☆</div>
+<div id="location">NAIROBI CBD 🇰🇪</div>
+<div id="mode">MODE: WALKING</div>
+</div>
+
+<div id="mission">MISSION: Explore Nairobi</div>
+<div id="toast"></div>
+
+<div id="controls">
+<div id="joy"><div id="knob"></div></div>
+</div>
+
+<div id="buttons">
+<button class="btn" id="carBtn">ENTER<br>MATATU</button>
+<button class="btn" id="runBtn">RUN / NITRO</button>
+<button class="btn" id="jumpBtn">JUMP</button>
+<button class="btn" id="actionBtn">ACTION</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb,100,350);
+
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x64745b,1.3));
+const sun=new THREE.DirectionalLight(0xffffff,1.1);
+sun.position.set(60,100,40);
+sun.castShadow=true;
+scene.add(sun);
+
+const mat=(color)=>new THREE.MeshLambertMaterial({color});
+const box=(w,h,d,color,x,y,z)=>{
+const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));
+m.position.set(x,y,z);
+m.castShadow=true;
+m.receiveShadow=true;
+scene.add(m);
+return m;
+};
+
+// CITY GROUND
+box(340,1,340,0x579447,0,-.55,0);
+
+// ROADS
+for(let i=-160;i<=160;i+=40){
+box(12,.12,340,0x343a40,i,.05,0);
+box(340,.12,12,0x343a40,0,.06,i);
+box(.3,.03,340,0xfacc15,i,.13,0);
+box(340,.03,.3,0xfacc15,0,.14,i);
+}
+
+// BUILDINGS
+const buildings=[];
+const colors=[0xd97706,0x0284c7,0xdc2626,0x64748b,0xca8a04,0x059669,0xd6d3d1];
+
+for(let x=-140;x<=140;x+=40){
+for(let z=-140;z<=140;z+=40){
+if(Math.abs(x)<25&&Math.abs(z)<25)continue;
+let w=20+Math.random()*7;
+let d=20+Math.random()*7;
+let h=9+Math.random()*30;
+let color=colors[Math.floor(Math.random()*colors.length)];
+box(w,h,d,color,x,h/2,z);
+box(w+.5,.6,d+.5,0x334155,x,h+.3,z);
+buildings.push({x,z,w,d});
+}
+}
+
+// KIOSKS
+for(let i=0;i<12;i++){
+let x=(Math.random()-.5)*250;
+let z=(Math.random()-.5)*250;
+box(5,3,5,0xeab308,x,1.5,z);
+box(5.5,.4,5.5,0x991b1b,x,3.2,z);
+}
+
+// PERSON
+function createPerson(){
+let g=new THREE.Group();
+const skin=mat(0x754321);
+const shirt=mat(0x16a34a);
+const pants=mat(0x1e293b);
+function part(w,h,d,m,x,y,z){
+let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+o.position.set(x,y,z);
+o.castShadow=true;
+g.add(o);return o;
+}
+part(.7,.9,.4,shirt,0,1.3,0);
+part(.45,.45,.45,skin,0,2,0);
+const la=part(.22,.8,.22,skin,-.5,1.3,0);
+const ra=part(.22,.8,.22,skin,.5,1.3,0);
+const ll=part(.27,.85,.27,pants,-.2,.43,0);
+const rl=part(.27,.85,.27,pants,.2,.43,0);
+g.userData={la,ra,ll,rl};
+scene.add(g);
+return g;
+}
+const player=createPerson();
+player.position.set(0,0,5);
+
+// VEHICLE BUILDER
+function createVehicle(color,police=false){
+const g=new THREE.Group();
+const body=mat(color);
+const black=mat(0x111827);
+const glass=mat(0x93c5fd);
+function piece(w,h,d,m,x,y,z){
+const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+o.position.set(x,y,z);
+o.castShadow=true;
+g.add(o);
+return o;
+}
+piece(2.5,.9,4,body,0,1,0);
+piece(2.1,.8,2,glass,0,1.75,-.2);
+for(let x of [-1.2,1.2]){
+for(let z of [-1.3,1.3]){
+let wheel=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.3,16),black);
+wheel.rotation.z=Math.PI/2;
+wheel.position.set(x,.5,z);
+g.add(wheel);
+}}
+if(police){
+piece(1.1,.2,.4,mat(0xef4444),-.5,2.3,0);
+piece(1.1,.2,.4,mat(0x2563eb),.5,2.3,0);
+}else{
+piece(2.55,.35,1.1,mat(0xfacc15),0,1.9,1.2);
+}
+scene.add(g);
+return g;
+}
+
+const matatu=createVehicle(0x16a34a);
+matatu.position.set(0,0,-10);
+const otherCars=[];
+for(let i=0;i<9;i++){
+let c=createVehicle(colors[i%colors.length]);
+c.position.set((Math.random()-.5)*250,0,(Math.random()-.5)*250);
+c.rotation.y=Math.random()*Math.PI*2;
+otherCars.push(c);
+}
+const police=createVehicle(0x1d4ed8,true);
+police.position.set(65,0,65);
+
+// GAME STATE
+let money=2500;
+let health=100;
+let wanted=0;
+let driving=false;
+let sprint=false;
+let jumping=false;
+let jumpTime=0;
+let speed=0;
+let mission=0;
+let toastTimer;
+let joyX=0,joyY=0;
+const keys={};
+let last=performance.now();
+
+function toast(t){
+const el=document.getElementById('toast');
+el.textContent=t;
+el.style.opacity=1;
+clearTimeout(toastTimer);
+toastTimer=setTimeout(()=>el.style.opacity=0,1800);
+}
+
+function updateHUD(){
+document.getElementById('money').textContent='KES '+money.toLocaleString();
+document.getElementById('health').textContent='❤️ HEALTH: '+Math.round(health)+'%';
+document.getElementById('wanted').textContent='WANTED: '+('★'.repeat(wanted))+('☆'.repeat(5-wanted));
+document.getElementById('mode').textContent='MODE: '+(driving?'DRIVING MATATU':'WALKING');
+document.getElementById('mission').textContent=[
+'MISSION: Explore Nairobi',
+'MISSION: Find the green matatu',
+'MISSION: Escape the police',
+'MISSION COMPLETE! + KES 2,000'
+][mission]||'MISSION: Explore Nairobi';
+}
+
+function toggleCar(){
+if(!driving){
+if(player.position.distanceTo(matatu.position)<9){
+driving=true;
+player.visible=false;
+toast('You entered the matatu! Drive!');
+}else toast('Move closer to the green matatu!');
+}else{
+driving=false;
+player.visible=true;
+player.position.copy(matatu.position);
+player.position.x+=3;
+toast('You left the matatu!');
+}
+updateHUD();
+}
+document.getElementById('carBtn').onclick=toggleCar;
+
+document.getElementById('runBtn').onclick=()=>{sprint=!sprint;toast(sprint?'Running / Nitro ON':'Running OFF')};
+document.getElementById('jumpBtn').onclick=()=>{if(!driving&&!jumping){jumping=true;jumpTime=0}};
+document.getElementById('actionBtn').onclick=()=>{
+wanted=Math.min(5,wanted+1);
+money+=100;
+toast('Hustle completed! + KES 100');
+updateHUD();
+};
+
+// KEYBOARD
+window.addEventListener('keydown',e=>{
+keys[e.key.toLowerCase()]=true;
+if(e.key.toLowerCase()==='e')toggleCar();
+if(e.key===' ')jumping=true;
+});
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+// JOYSTICK
+const joy=document.getElementById('joy');
+const knob=document.getElementById('knob');
+let active=false;
+function joystick(e){
+const r=joy.getBoundingClientRect();
+const p=e.touches?e.touches[0]:e;
+let dx=p.clientX-(r.left+r.width/2);
+let dy=p.clientY-(r.top+r.height/2);
+const len=Math.hypot(dx,dy);
+const max=37;
+if(len>max){dx=dx/len*max;dy=dy/len*max}
+joyX=dx/max;
+joyY=dy/max;
+knob.style.transform=`translate(${dx}px,${dy}px)`;
+}
+joy.addEventListener('pointerdown',e=>{active=true;joy.setPointerCapture(e.pointerId);joystick(e)});
+joy.addEventListener('pointermove',e=>{if(active)joystick(e)});
+function release(){
+active=false;joyX=joyY=0;knob.style.transform='translate(0,0)';
+}
+joy.addEventListener('pointerup',release);
+joy.addEventListener('pointercancel',release);
+
+// COLLISION
+function blocked(pos){
+if(Math.abs(pos.x)>158||Math.abs(pos.z)>158)return true;
+for(const b of buildings){
+if(Math.abs(pos.x-b.x)<b.w/2+1&&Math.abs(pos.z-b.z)<b.d/2+1)return true;
+}
+return false;
+}
+
+// MINI MAP
+const map=document.getElementById('map');
+const ctx=map.getContext('2d');
+function drawMap(){
+ctx.clearRect(0,0,115,115);
+ctx.fillStyle='#579447';ctx.fillRect(0,0,115,115);
+ctx.fillStyle='#343a40';
+for(let i=0;i<115;i+=14){
+ctx.fillRect(i,0,4,115);
+ctx.fillRect(0,i,115,4);
+}
+function dot(pos,color){
+ctx.fillStyle=color;
+ctx.beginPath();
+ctx.arc(57.5+pos.x*.3,57.5+pos.z*.3,4,0,Math.PI*2);
+ctx.fill();
+}
+dot(driving?matatu.position:player.position,'#ffffff');
+dot(police.position,'#ef4444');
+}
+
+// GAME LOOP
+function animate(now){
+requestAnimationFrame(animate);
+const dt=Math.min((now-last)/1000,.05);
+last=now;
+
+let forward=joyY;
+let side=joyX;
+if(keys.w||keys.arrowup)forward=-1;
+if(keys.s||keys.arrowdown)forward=1;
+if(keys.a||keys.arrowleft)side=-1;
+if(keys.d||keys.arrowright)side=1;
+
+let actor=driving?matatu:player;
+let moveSpeed=driving?22:(sprint?13:7);
+
+let moving=Math.abs(forward)+Math.abs(side)>.05;
+if(moving){
+let direction=new THREE.Vector3(side,0,forward);
+direction.normalize();
+actor.rotation.y=Math.atan2(direction.x,direction.z);
+let next=actor.position.clone().add(direction.multiplyScalar(moveSpeed*dt));
+if(!blocked(next))actor.position.copy(next);
+}
+
+if(!driving){
+const u=player.userData;
+if(moving){
+let swing=Math.sin(now*.012)*.6;
+u.ll.rotation.x=swing;u.rl.rotation.x=-swing;
+u.la.rotation.x=-swing;u.ra.rotation.x=swing;
+}else{
+u.ll.rotation.x=u.rl.rotation.x=0;
+u.la.rotation.x=u.ra.rotation.x=0;
+}
+if(jumping){
+jumpTime+=dt;
+player.position.y=Math.sin(Math.min(jumpTime/.7,1)*Math.PI)*2;
+if(jumpTime>=.7){jumping=false;player.position.y=0}
+}
+}
+
+// POLICE PURSUIT
+if(wanted>0){
+let target=driving?matatu.position:player.position;
+let dir=new THREE.Vector3().subVectors(target,police.position);
+dir.y=0;
+let dist=dir.length();
+if(dist>3){
+dir.normalize();
+police.position.add(dir.multiplyScalar((5+wanted*2)*dt));
+police.rotation.y=Math.atan2(dir.x,dir.z);
+}
+if(dist<3){
+health=Math.max(0,health-10*dt);
+}
+if(health<=0){
+toast('BUSTED! Returning to Nairobi...');
+wanted=0;health=100;
+player.position.set(0,0,5);
+matatu.position.set(0,0,-10);
+driving=false;player.visible=true;
+}
+}else{
+if(police.position.distanceTo(new THREE.Vector3(65,0,65))>1){
+police.position.lerp(new THREE.Vector3(65,0,65),dt*.3);
+}
+}
+
+// MISSIONS
+if(mission===0&&player.position.length()>15)mission=1;
+if(mission===1&&player.position.distanceTo(matatu.position)<9)mission=2;
+if(mission===2&&driving&&wanted===0){
+mission=3;money+=2000;
+toast('MISSION COMPLETE! + KES 2,000');
+}
+updateHUD();
+
+// CAMERA FOLLOW
+let target=actor.position.clone();
+let offset=driving?new THREE.Vector3(0,9,-15):new THREE.Vector3(0,8,-12);
+offset.applyAxisAngle(new THREE.Vector3(0,1,0),actor.rotation.y);
+camera.position.lerp(target.clone().add(offset),dt*5);
+camera.lookAt(target.clone().add(new THREE.Vector3(0,1,0)));
+
+drawMap();
+renderer.render(scene,camera);
+}
+
+window.addEventListener('resize',()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+});
+
+document.getElementById('startBtn').onclick=()=>{
+document.getElementById('start').style.display='none';
+toast('Welcome to Nairobi! 🇰🇪');
+last=performance.now();
+animate(last);
+};
+
+updateHUD();
+camera.position.set(0,9,-15);
+camera.lookAt(0,0,0);
+</script>
+</body>
+</html>
