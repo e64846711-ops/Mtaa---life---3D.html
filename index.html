@@ -1,0 +1,394 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MTAA LIFE GTA 4</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#101820;color:white;font-family:Arial;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;background:#83b9d5}
+#hud{position:absolute;top:12px;left:12px;background:#101820dd;padding:12px;border-radius:10px;line-height:1.7}
+#mission{position:absolute;top:12px;right:10px;background:#101820dd;padding:10px;border-radius:8px}
+#controls{position:absolute;bottom:18px;width:100%;display:flex;justify-content:space-between;padding:12px}
+.pad button,.actions button{background:#172c3cdd;color:white;border:2px solid white;border-radius:12px;padding:17px;font-size:20px;margin:3px}
+#msg{position:absolute;top:45%;width:100%;text-align:center;font-size:24px;color:#ffe66d;text-shadow:2px 2px black}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+<b>🇰🇪 MTAA LIFE GTA 4</b><br>
+Money: KSh <span id="money">500</span><br>
+Health: <span id="health">100</span>%<br>
+Vehicle: <span id="vehicle">ON FOOT</span>
+</div>
+
+<div id="mission">
+<b>NAIROBI CITY</b><br>
+Mission: Explore Mtaa<br>
+Level: 1
+</div>
+
+<div id="msg">WELCOME TO NAIROBI!</div>
+
+<div id="controls">
+<div class="pad">
+<button ontouchstart="move('left',1)" ontouchend="move('left',0)" onmousedown="move('left',1)" onmouseup="move('left',0)">◀</button>
+<button ontouchstart="move('right',1)" ontouchend="move('right',0)" onmousedown="move('right',1)" onmouseup="move('right',0)">▶</button>
+</div>
+<div class="actions">
+<button onclick="jump()">JUMP</button>
+<button onclick="drive()">DRIVE</button>
+<button onclick="earn()">JOB</button>
+</div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+function resize(){
+canvas.width=innerWidth;
+canvas.height=innerHeight;
+}
+resize();
+window.addEventListener("resize",resize);
+
+let player={x:0,z:0,jump:0};
+let money=500,health=100,driving=false;
+let keys={left:0,right:0};
+let buildings=[];
+let cars=[];
+
+for(let i=0;i<35;i++){
+buildings.push({
+x:(i%7-3)*150,
+z:Math.floor(i/7)*180+180,
+h:70+Math.random()*100,
+w:70+Math.random()*45,
+color:["#c7a77b","#d4d0c5","#9caaad","#c28d65"][i%4]
+});
+}
+
+for(let i=0;i<12;i++){
+cars.push({x:(i%3-1)*90,z:i*230+300,color:["#e63946","#ffcc00","#1677aa","#ffffff"][i%4]});
+}
+
+function move(dir,val){keys[dir]=val}
+function jump(){if(player.jump===0)player.jump=65}
+function drive(){
+driving=!driving;
+document.getElementById("vehicle").textContent=driving?"MATATU":"ON FOOT";
+document.getElementById("msg").textContent=driving?"YOU ARE DRIVING!":"YOU LEFT THE MATATU";
+}
+function earn(){
+money+=150;
+document.getElementById("money").textContent=money;
+document.getElementById("msg").textContent="JOB COMPLETE! +KSh150";
+}
+
+function drawBuilding(b,cam){
+let z=b.z-cam;
+if(z<30||z>1000)return;
+let scale=500/(z+100);
+let x=canvas.width/2+(b.x-player.x)*scale;
+let y=canvas.height/2-z*0.15;
+let w=b.w*scale;
+let h=b.h*scale;
+
+ctx.fillStyle="#444";
+ctx.fillRect(x-w/2,y-h,w,h);
+ctx.fillStyle=b.color;
+ctx.fillRect(x-w/2,y-h,w,h);
+ctx.fillStyle="#283b48";
+for(let a=0;a<3;a++)
+for(let c=0;c<2;c++)
+ctx.fillRect(x-w/2+8*scale+c*20*scale,y-h+10*scale+a*22*scale,9*scale,11*scale);
+ctx.fillStyle="#555";
+ctx.fillRect(x-w/2,y-h-5*scale,w,6*scale);
+}
+
+function drawCar(c,cam){
+let z=c.z-cam;
+if(z<30||z>850)return;
+let s=500/(z+100);
+let x=canvas.width/2+(c.x-player.x)*s;
+let y=canvas.height/2-z*.15;
+ctx.fillStyle="#222";
+ctx.fillRect(x-24*s,y-20*s,48*s,25*s);
+ctx.fillStyle=c.color;
+ctx.fillRect(x-22*s,y-26*s,44*s,22*s);
+ctx.fillStyle="#a9d9ed";
+ctx.fillRect(x-14*s,y-24*s,28*s,9*s);
+}
+
+function drawPlayer(){
+let x=canvas.width/2;
+let y=canvas.height*.72-player.jump;
+if(driving){
+ctx.fillStyle="#e63946";
+ctx.fillRect(x-35,y+10,70,28);
+ctx.fillStyle="#b5e6f7";
+ctx.fillRect(x-22,y-2,44,15);
+return;
+}
+ctx.fillStyle="#292929";
+ctx.fillRect(x-12,y+28,10,30);
+ctx.fillRect(x+3,y+28,10,30);
+ctx.fillStyle="#db9b71";
+ctx.fillRect(x-17,y-8,34,38);
+ctx.fillStyle="#edc29f";
+ctx.beginPath();ctx.arc(x,y-23,14,0,Math.PI*2);ctx.fill();
+ctx.fillStyle="#222";
+ctx.beginPath();ctx.arc(x,y-29,14,Math.PI,Math.PI*2);ctx.fill();
+ctx.fillStyle="#111";
+ctx.fillRect(x-20,y+4,40,8);
+}
+
+function drawRoad(){
+let w=canvas.width;
+let h=canvas.height;
+ctx.fillStyle="#527b43";
+ctx.fillRect(0,0,w,h);
+ctx.fillStyle="#444";
+ctx.fillRect(w*.12,0,w*.76,h);
+ctx.fillStyle="#eee";
+ctx.fillRect(w*.495,0,5,h);
+ctx.fillStyle="#fff";
+for(let i=0;i<12;i++){
+let y=(i*100-player.z*.7)%h;
+ctx.fillRect(w*.49,y,5,35);
+}
+}
+
+function frame(){
+ctx.clearRect(0,0,canvas.width,canvas.height);
+if(keys.left)player.x-=driving?5:3;
+if(keys.right)player.x+=driving?5:3;
+if(player.jump>0)player.jump-=4;
+player.z+=driving?5:2;
+
+drawRoad();
+
+let cam=player.z;
+buildings.forEach(b=>drawBuilding(b,cam));
+cars.forEach(c=>{
+drawCar(c,cam);
+});
+drawPlayer();
+
+ctx.fillStyle="white";
+ctx.font="bold 16px Arial";
+ctx.fillText("NAIROBI • KENYA 🇰🇪",canvas.width/2-90,canvas.height-100);
+
+requestAnimationFrame(frame);
+}
+frame();
+
+setTimeout(()=>{
+document.getElementById("msg").style.display="none";
+},4000);
+</script>
+</body>
+</html>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MTAA LIFE GTA 4</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#101820;color:white;font-family:Arial;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;background:#83b9d5}
+#hud{position:absolute;top:12px;left:12px;background:#101820dd;padding:12px;border-radius:10px;line-height:1.7}
+#mission{position:absolute;top:12px;right:10px;background:#101820dd;padding:10px;border-radius:8px}
+#controls{position:absolute;bottom:18px;width:100%;display:flex;justify-content:space-between;padding:12px}
+.pad button,.actions button{background:#172c3cdd;color:white;border:2px solid white;border-radius:12px;padding:17px;font-size:20px;margin:3px}
+#msg{position:absolute;top:45%;width:100%;text-align:center;font-size:24px;color:#ffe66d;text-shadow:2px 2px black}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+<b>🇰🇪 MTAA LIFE GTA 4</b><br>
+Money: KSh <span id="money">500</span><br>
+Health: <span id="health">100</span>%<br>
+Vehicle: <span id="vehicle">ON FOOT</span>
+</div>
+
+<div id="mission">
+<b>NAIROBI CITY</b><br>
+Mission: Explore Mtaa<br>
+Level: 1
+</div>
+
+<div id="msg">WELCOME TO NAIROBI!</div>
+
+<div id="controls">
+<div class="pad">
+<button ontouchstart="move('left',1)" ontouchend="move('left',0)" onmousedown="move('left',1)" onmouseup="move('left',0)">◀</button>
+<button ontouchstart="move('right',1)" ontouchend="move('right',0)" onmousedown="move('right',1)" onmouseup="move('right',0)">▶</button>
+</div>
+<div class="actions">
+<button onclick="jump()">JUMP</button>
+<button onclick="drive()">DRIVE</button>
+<button onclick="earn()">JOB</button>
+</div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+function resize(){
+canvas.width=innerWidth;
+canvas.height=innerHeight;
+}
+resize();
+window.addEventListener("resize",resize);
+
+let player={x:0,z:0,jump:0};
+let money=500,health=100,driving=false;
+let keys={left:0,right:0};
+let buildings=[];
+let cars=[];
+
+for(let i=0;i<35;i++){
+buildings.push({
+x:(i%7-3)*150,
+z:Math.floor(i/7)*180+180,
+h:70+Math.random()*100,
+w:70+Math.random()*45,
+color:["#c7a77b","#d4d0c5","#9caaad","#c28d65"][i%4]
+});
+}
+
+for(let i=0;i<12;i++){
+cars.push({x:(i%3-1)*90,z:i*230+300,color:["#e63946","#ffcc00","#1677aa","#ffffff"][i%4]});
+}
+
+function move(dir,val){keys[dir]=val}
+function jump(){if(player.jump===0)player.jump=65}
+function drive(){
+driving=!driving;
+document.getElementById("vehicle").textContent=driving?"MATATU":"ON FOOT";
+document.getElementById("msg").textContent=driving?"YOU ARE DRIVING!":"YOU LEFT THE MATATU";
+}
+function earn(){
+money+=150;
+document.getElementById("money").textContent=money;
+document.getElementById("msg").textContent="JOB COMPLETE! +KSh150";
+}
+
+function drawBuilding(b,cam){
+let z=b.z-cam;
+if(z<30||z>1000)return;
+let scale=500/(z+100);
+let x=canvas.width/2+(b.x-player.x)*scale;
+let y=canvas.height/2-z*0.15;
+let w=b.w*scale;
+let h=b.h*scale;
+
+ctx.fillStyle="#444";
+ctx.fillRect(x-w/2,y-h,w,h);
+ctx.fillStyle=b.color;
+ctx.fillRect(x-w/2,y-h,w,h);
+ctx.fillStyle="#283b48";
+for(let a=0;a<3;a++)
+for(let c=0;c<2;c++)
+ctx.fillRect(x-w/2+8*scale+c*20*scale,y-h+10*scale+a*22*scale,9*scale,11*scale);
+ctx.fillStyle="#555";
+ctx.fillRect(x-w/2,y-h-5*scale,w,6*scale);
+}
+
+function drawCar(c,cam){
+let z=c.z-cam;
+if(z<30||z>850)return;
+let s=500/(z+100);
+let x=canvas.width/2+(c.x-player.x)*s;
+let y=canvas.height/2-z*.15;
+ctx.fillStyle="#222";
+ctx.fillRect(x-24*s,y-20*s,48*s,25*s);
+ctx.fillStyle=c.color;
+ctx.fillRect(x-22*s,y-26*s,44*s,22*s);
+ctx.fillStyle="#a9d9ed";
+ctx.fillRect(x-14*s,y-24*s,28*s,9*s);
+}
+
+function drawPlayer(){
+let x=canvas.width/2;
+let y=canvas.height*.72-player.jump;
+if(driving){
+ctx.fillStyle="#e63946";
+ctx.fillRect(x-35,y+10,70,28);
+ctx.fillStyle="#b5e6f7";
+ctx.fillRect(x-22,y-2,44,15);
+return;
+}
+ctx.fillStyle="#292929";
+ctx.fillRect(x-12,y+28,10,30);
+ctx.fillRect(x+3,y+28,10,30);
+ctx.fillStyle="#db9b71";
+ctx.fillRect(x-17,y-8,34,38);
+ctx.fillStyle="#edc29f";
+ctx.beginPath();ctx.arc(x,y-23,14,0,Math.PI*2);ctx.fill();
+ctx.fillStyle="#222";
+ctx.beginPath();ctx.arc(x,y-29,14,Math.PI,Math.PI*2);ctx.fill();
+ctx.fillStyle="#111";
+ctx.fillRect(x-20,y+4,40,8);
+}
+
+function drawRoad(){
+let w=canvas.width;
+let h=canvas.height;
+ctx.fillStyle="#527b43";
+ctx.fillRect(0,0,w,h);
+ctx.fillStyle="#444";
+ctx.fillRect(w*.12,0,w*.76,h);
+ctx.fillStyle="#eee";
+ctx.fillRect(w*.495,0,5,h);
+ctx.fillStyle="#fff";
+for(let i=0;i<12;i++){
+let y=(i*100-player.z*.7)%h;
+ctx.fillRect(w*.49,y,5,35);
+}
+}
+
+function frame(){
+ctx.clearRect(0,0,canvas.width,canvas.height);
+if(keys.left)player.x-=driving?5:3;
+if(keys.right)player.x+=driving?5:3;
+if(player.jump>0)player.jump-=4;
+player.z+=driving?5:2;
+
+drawRoad();
+
+let cam=player.z;
+buildings.forEach(b=>drawBuilding(b,cam));
+cars.forEach(c=>{
+drawCar(c,cam);
+});
+drawPlayer();
+
+ctx.fillStyle="white";
+ctx.font="bold 16px Arial";
+ctx.fillText("NAIROBI • KENYA 🇰🇪",canvas.width/2-90,canvas.height-100);
+
+requestAnimationFrame(frame);
+}
+frame();
+
+setTimeout(()=>{
+document.getElementById("msg").style.display="none";
+},4000);
+</script>
+</body>
+</html>
