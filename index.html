@@ -1,0 +1,197 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MTAA LIFE 3D - KENYA GTA</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#87ceeb;font-family:Arial;overflow:hidden;color:white}
+#game{height:100dvh;width:100vw;position:relative;overflow:hidden;background:linear-gradient(#65b9ed 0 45%,#555 45% 100%)}
+#city{position:absolute;inset:0;perspective:500px;overflow:hidden}
+.sky{position:absolute;top:0;width:100%;height:48%;background:linear-gradient(#48a9ed,#c5e9ff)}
+.sun{position:absolute;right:12%;top:9%;width:55px;height:55px;border-radius:50%;background:#ffe77a;box-shadow:0 0 35px #fff}
+.buildings{position:absolute;bottom:52%;width:100%;height:30%;display:flex;align-items:end;justify-content:space-around}
+.building{background:linear-gradient(90deg,#555,#888,#444);width:15%;height:80%;border:2px solid #444;position:relative}
+.building:nth-child(2n){height:100%;background:#a5a09a}
+.building:after{content:"";position:absolute;inset:10px;background:repeating-linear-gradient(0deg,transparent 0 18px,#bce5ff 19px 27px)}
+.road{position:absolute;bottom:0;height:54%;width:100%;background:#353535;transform:perspective(250px) rotateX(5deg);border-top:8px solid #777}
+.lane{position:absolute;top:10%;height:90%;left:50%;border-left:5px dashed #eee}
+.sidewalk{position:absolute;bottom:48%;height:5%;width:100%;background:#aaa}
+#world{position:absolute;inset:0;pointer-events:none}
+#player{position:absolute;bottom:24%;left:50%;transform:translateX(-50%);font-size:60px;filter:drop-shadow(0 5px 3px #222)}
+.car{position:absolute;bottom:34%;left:70%;font-size:65px}
+.matatu{position:absolute;bottom:42%;left:5%;font-size:65px}
+.police{position:absolute;bottom:28%;right:4%;font-size:55px}
+#hud{position:absolute;top:10px;left:10px;background:#000b;padding:12px;border-radius:12px;line-height:1.8;font-size:13px}
+#mission{position:absolute;top:12px;right:10px;background:#000b;padding:10px;border-radius:10px;font-size:12px}
+#controls{position:absolute;bottom:12px;width:100%;display:flex;justify-content:space-between;align-items:end;padding:10px}
+.pad{display:grid;grid-template-columns:48px 48px 48px;gap:5px}
+button{border:2px solid #fff;background:#111c;color:white;border-radius:12px;padding:13px;font-size:17px;font-weight:bold;touch-action:none}
+.pad button{height:48px}
+.actions{display:grid;grid-template-columns:65px 65px;gap:7px}
+.actions button{font-size:12px}
+#message{position:absolute;top:37%;left:50%;transform:translateX(-50%);background:#000b;padding:12px;border-radius:10px;text-align:center;max-width:90%;font-size:14px}
+#start{position:absolute;inset:0;background:#061522ee;z-index:10;display:flex;align-items:center;justify-content:center;text-align:center}
+#start button{background:#e59b00;padding:17px 35px;font-size:20px}
+</style>
+</head>
+<body>
+<div id="game">
+<div id="city">
+<div class="sky"></div><div class="sun"></div>
+<div class="buildings">
+<div class="building"></div><div class="building"></div>
+<div class="building"></div><div class="building"></div>
+<div class="building"></div><div class="building"></div>
+</div>
+<div class="sidewalk"></div>
+<div class="road"><div class="lane"></div></div>
+<div id="world">
+<div class="matatu" id="matatu">🚐</div>
+<div class="car" id="car">🚗</div>
+<div class="police" id="police">🚔</div>
+<div id="player">🧍🏾‍♀️</div>
+</div>
+</div>
+
+<div id="hud">
+🇰🇪 <b>MTAA LIFE</b><br>
+💰 Cash: KSh <span id="cash">500</span><br>
+❤️ Health: <span id="health">100</span>%<br>
+⭐ Wanted: <span id="wanted">0</span><br>
+🚗 Mode: <span id="mode">Walking</span>
+</div>
+<div id="mission">MISSION: Explore Nairobi<br><span id="speed">Speed: 0 km/h</span></div>
+<div id="message">Welcome to Nairobi! Explore the city.</div>
+
+<div id="controls">
+<div class="pad">
+<button data-move="left">◀</button>
+<button data-move="up">▲</button>
+<button data-move="right">▶</button>
+<button data-move="down">▼</button>
+</div>
+<div class="actions">
+<button id="jump">JUMP</button>
+<button id="drive">CAR</button>
+<button id="action">ACTION</button>
+<button id="music">🎵 MUSIC</button>
+</div>
+</div>
+
+<div id="start">
+<div>
+<h1>🇰🇪 MTAA LIFE 3D</h1>
+<h2>KENYA GTA EDITION</h2>
+<p style="margin:20px">Welcome to Nairobi City!</p>
+<button id="startBtn">START GAME 🎮</button>
+</div>
+</div>
+</div>
+
+<script>
+let cash=500,health=100,wanted=0;
+let driving=false,x=50,y=24,speed=0;
+let musicOn=false,started=false;
+const player=document.getElementById("player");
+const car=document.getElementById("car");
+const matatu=document.getElementById("matatu");
+const police=document.getElementById("police");
+const msg=document.getElementById("message");
+const $=id=>document.getElementById(id);
+
+function message(t){
+msg.textContent=t;
+msg.style.display="block";
+clearTimeout(window.mt);
+window.mt=setTimeout(()=>msg.style.display="none",2500);
+}
+function update(){
+$("cash").textContent=cash;
+$("health").textContent=health;
+$("wanted").textContent=wanted;
+$("mode").textContent=driving?"Driving":"Walking";
+$("speed").textContent="Speed: "+speed+" km/h";
+player.style.left=x+"%";
+player.style.bottom=y+"%";
+player.style.display=driving?"none":"block";
+car.style.left=x+"%";
+car.style.bottom=y+"%";
+car.style.display=driving?"block":"block";
+}
+function move(dir){
+if(!started)return;
+let step=driving?5:2;
+if(dir==="left")x=Math.max(3,x-step);
+if(dir==="right")x=Math.min(95,x+step);
+if(dir==="up")y=Math.min(65,y+step);
+if(dir==="down")y=Math.max(12,y-step);
+if(driving)speed=Math.min(120,speed+8);
+else speed=0;
+update();
+}
+document.querySelectorAll("[data-move]").forEach(b=>{
+let timer;
+b.addEventListener("pointerdown",e=>{
+e.preventDefault();
+move(b.dataset.move);
+timer=setInterval(()=>move(b.dataset.move),150);
+});
+["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,()=>clearInterval(timer)));
+});
+$("startBtn").onclick=()=>{
+started=true;
+$("start").style.display="none";
+message("Your Nairobi adventure begins!");
+};
+$("drive").onclick=()=>{
+if(!started)return;
+driving=!driving;
+speed=0;
+update();
+message(driving?"You entered your car!":"You left your car!");
+};
+$("jump").onclick=()=>{
+if(!started)return;
+player.style.transform="translateX(-50%) translateY(-65px)";
+setTimeout(()=>player.style.transform="translateX(-50%)",450);
+};
+$("action").onclick=()=>{
+if(!started)return;
+cash+=100;
+$("cash").textContent=cash;
+message("Mission completed! You earned KSh 100.");
+};
+$("music").onclick=()=>{
+musicOn=!musicOn;
+message(musicOn?"Matatu music ON 🎵":"Music OFF");
+if(musicOn){
+try{
+let ctx=new(window.AudioContext||window.webkitAudioContext)();
+let osc=ctx.createOscillator();
+let gain=ctx.createGain();
+osc.type="sawtooth";
+osc.frequency.value=180;
+gain.gain.value=.035;
+osc.connect(gain);gain.connect(ctx.destination);
+osc.start();
+window.musicOsc=osc;window.musicCtx=ctx;
+}catch(e){}
+}else if(window.musicOsc){
+window.musicOsc.stop();
+window.musicCtx.close();
+}
+};
+setInterval(()=>{
+if(!started)return;
+matatu.style.left=(5+Math.random()*75)+"%";
+police.style.left=(10+Math.random()*75)+"%";
+if(driving&&speed>0)speed=Math.max(0,speed-2);
+update();
+},1500);
+update();
+</script>
+</body>
+</html>
