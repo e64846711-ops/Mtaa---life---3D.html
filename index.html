@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Open Mtaa Life</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
+body,html{width:100%;height:100%;overflow:hidden;background:#0b0e14;font-family:sans-serif}
+#c{display:block;width:100%;height:100%}
+#hud{position:fixed;top:14px;right:14px;text-align:right;color:#fff;text-shadow:1px 1px 3px #000;pointer-events:none;z-index:10}
+#cash{font-size:22px;font-weight:800;color:#4ade80}
+#loc{font-size:12px;color:#fbbf24;font-weight:700}
+#map{position:fixed;bottom:18px;left:18px;width:96px;height:96px;border:2px solid #fff;border-radius:50%;background:rgba(15,23,42,.85);z-index:10;pointer-events:none}
+#pdot{position:absolute;top:50%;left:50%;width:8px;height:8px;background:#38bdf8;border-radius:50%;transform:translate(-50%,-50%)}
+#mdot{position:absolute;top:50%;left:50%;width:9px;height:9px;background:#facc15;border-radius:2px;transform:translate(-50%,-50%)}
+#joy{position:fixed;bottom:20px;left:128px;width:104px;height:104px;background:rgba(255,255,255,.15);border:2px solid rgba(255,255,255,.4);border-radius:50%;z-index:20;touch-action:none}
+#knob{position:absolute;top:50%;left:50%;width:40px;height:40px;background:rgba(255,255,255,.75);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+#btns{position:fixed;bottom:20px;right:18px;display:flex;flex-direction:column;gap:10px;z-index:20}
+.btn{width:60px;height:60px;border-radius:50%;border:2px solid #fff;background:rgba(15,23,42,.85);color:#fff;font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center}
+#bcar{background:#eab308;color:#000}
+#bspr{background:#2563eb}
+#cam{position:fixed;top:0;right:0;width:55%;height:75%;z-index:5;touch-action:none}
+#msg{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.85);color:#facc15;padding:7px 14px;border-radius:16px;font-size:12px;font-weight:700;z-index:30;pointer-events:none;transition:opacity .3s}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div id="cash">KES 5,000</div><div id="loc">NAIROBI CBD • KENYATTA AVE</div></div>
+<div id="msg">Loading 3D Nairobi...</div>
+<div id="map"><div id="mdot"></div><div id="pdot"></div></div>
+<div id="cam"></div>
+<div id="joy"><div id="knob"></div></div>
+<div id="btns"><div class="btn" id="bcar">DRIVE</div><div class="btn" id="bspr">SPRINT</div></div>
+<script>
+(function(){
+  var s=document.createElement('script');
+  s.src=['https:/','/cdn.jsdelivr.net','/npm/three@0.128.0','/build/three.min.js'].join('');
+  s.onload=startGame;
+  s.onerror=function(){
+    var s2=document.createElement('script');
+    s2.src=['https:/','/https://cloudflare.com','/ajax/libs/three.js','/r128/three.min.js'].join('');
+    s2.onload=startGame;
+    s2.onerror=function(){document.getElementById('msg').textContent='Network error loading 3D engine';};
+    document.head.appendChild(s2);
+  };
+  document.head.appendChild(s);
+})();
+
+function startGame(){
+const msg=document.getElementById('msg');
+msg.textContent='Walk to Yellow Matatu & tap DRIVE';
+setTimeout(()=>msg.style.opacity=0,3000);
+
+const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.15;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xd97736);
+scene.fog=new THREE.FogExp2(0xd97736,0.009);
+
+const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.1,260);
+scene.add(new THREE.HemisphereLight(0xffedd5,0x1e293b,0.8));
+const sun=new THREE.DirectionalLight(0xffedd5,1.5);
+sun.position.set(50,80,40);
+sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-60;sun.shadow.camera.right=60;sun.shadow.camera.top=60;sun.shadow.camera.bottom=-60;
+scene.add(sun);
+
+function roadTex(){
+  const c=document.createElement('canvas');c.width=256;c.height=256;
+  const x=c.getContext('2d');x.fillStyle='#1f242d';x.fillRect(0,0,256,256);
+  x.fillStyle='#facc15';x.fillRect(124,10,8,90);x.fillRect(124,140,8,90);
+  x.fillStyle='#e2e8f0';x.fillRect(12,0,4,256);x.fillRect(240,0,4,256);
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1,20);return t;
+}
+function bldgTex(col){
+  const c=document.createElement('canvas');c.width=128;c.height=256;
+  const x=c.getContext('2d');x.fillStyle=col;x.fillRect(0,0,128,256);
+  for(let y=12;y<240;y+=22)for(let i=10;i<115;i+=22){
+    x.fillStyle=Math.random()>0.45?'#fef08a':'#0f172a';x.fillRect(i,y,14,14);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(340,340),new THREE.MeshStandardMaterial({color:0x2d333b,roughness:0.9}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+
+const rMat=new THREE.MeshStandardMaterial({map:roadTex(),roughness:0.75});
+const r1=new THREE.Mesh(new THREE.PlaneGeometry(15,320),rMat);
+r1.rotation.x=-Math.PI/2;r1.position.y=0.02;r1.receiveShadow=true;scene.add(r1);
+const r2=new THREE.Mesh(new THREE.PlaneGeometry(15,320),rMat);
+r2.rotation.x=-Math.PI/2;r2.rotation.z=Math.PI/2;r2.position.y=0.03;r2.receiveShadow=true;scene.add(r2);
+
+const cols=[],pal=['#334155','#475569','#1e293b','#3f3f46'];
+for(let x=-96;x<=96;x+=28){
+  for(let z=-96;z<=96;z+=28){
+    if(Math.abs(x)<18||Math.abs(z)<18)continue;
+    const h=16+Math.random()*34,w=16,d=16;
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({map:bldgTex(pal[(Math.abs(x+z))%4]),roughness:0.5,metalness:0.3}));
+    m.position.set(x,h/2,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);
+    cols.push({x1:x-8.8,x2:x+8.8,z1:z-8.8,z2:z+8.8});
+  }
+}
+
+const kCols=[0x16a34a,0xdc2626,0x2563eb,0xeab308];
+for(let z=-72;z<=72;z+=24){
+  if(Math.abs(z)<16)continue;
+  const k=new THREE.Mesh(new THREE.BoxGeometry(3.2,2.6,4.2),new THREE.MeshStandardMaterial({color:kCols[Math.abs(z)%4]}));
+  k.position.set(10.5,1.3,z);k.castShadow=true;scene.add(k);
+}
+
+const player=new THREE.Group();
+const skin=new THREE.MeshStandardMaterial({color:0x5c3a21});
+const hood=new THREE.MeshStandardMaterial({color:0xdc2626});
+const jean=new THREE.MeshStandardMaterial({color:0x1e3a8a});
+const torso=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.9,0.4),hood);torso.position.y=1.25;torso.castShadow=true;
+const head=new THREE.Mesh(new THREE.BoxGeometry(0.45,0.45,0.45),skin);head.position.y=1.98;head.castShadow=true;
+const legL=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.8,0.28),jean);legL.position.set(-0.2,0.4,0);
+const legR=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.8,0.28),jean);legR.position.set(0.2,0.4,0);
+player.add(torso,head,legL,legR);
+player.position.set(4,0,10);scene.add(player);
+
+const matatu=new THREE.Group();
+const body=new THREE.Mesh(new THREE.BoxGeometry(2.3,1.9,5.0),new THREE.MeshStandardMaterial({color:0xfacc15,metalness:0.65,roughness:0.2}));
+body.position.y=1.35;body.castShadow=true;
+const stripe=new THREE.Mesh(new THREE.BoxGeometry(2.34,0.35,5.04),new THREE.MeshStandardMaterial({color:0xdc2626}));
+stripe.position.y=1.15;
+const glass=new THREE.Mesh(new THREE.BoxGeometry(2.1,0.75,5.06),new THREE.MeshStandardMaterial({color:0x0f172a,metalness:0.9,roughness:0.1}));
+glass.position.y=1.75;
+matatu.add(body,stripe,glass);
+const wGeo=new THREE.CylinderGeometry(0.45,0.45,0.35,14);wGeo.rotateZ(Math.PI/2);
+const wMat=new THREE.MeshStandardMaterial({color:0x111827});
+const wPos=[[-1.1,1.5],[1.1,1.5],[-1.1,-1.5],[1.1,-1.5]];
+for(let i=0;i<wPos.length;i++){
+  const w=new THREE.Mesh(wGeo,wMat);w.position.set(wPos[i][0],0.45,wPos[i][1]);matatu.add(w);
+}
+matatu.position.set(-3.5,0,5);scene.add(matatu);
+
+const npcs=[];
+for(let i=0;i<12;i++){
+  const n=new THREE.Group();
+  const b=new THREE.Mesh(new THREE.BoxGeometry(0.6,1.1,0.35),new THREE.MeshStandardMaterial({color:kCols[i%4]}));b.position.y=1;
+  const h=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.4,0.4),skin);h.position.y=1.8;
+  n.add(b,h);n.position.set(i%2===0?9:-9,0,(Math.random()-0.5)*140);
+  n.userData={d:i%2===0?1:-1,s:0.04+Math.random()*0.03};
+  scene.add(n);npcs.push(n);
+}
+
+let mx=0,my=0,spr=false,inCar=false,spd=0,yaw=0,pitch=0.25,cash=5000,tid=null,wt=0;
+const joy=document.getElementById('joy'),knob=document.getElementById('knob');
+function setJoy(t){
+  const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  let dx=t.clientX-cx,dy=t.clientY-cy,d=Math.hypot(dx,dy);
+  if(d>38){dx=(dx/d)*38;dy=(dy/d)*38;}
+  knob.style.transform=`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;
+  mx=dx/38;my=dy/38;
+}
+joy.addEventListener('touchstart',e=>{e.preventDefault();tid=e.changedTouches[0].identifier;setJoy(e.changedTouches[0]);},{passive:false});
+joy.addEventListener('touchmove',e=>{e.preventDefault();for(let t of e.changedTouches)if(t.identifier===tid)setJoy(t);},{passive:false});
+const endJoy=()=>{tid=null;mx=0;my=0;knob.style.transform='translate(-50%,-50%)';};
+joy.addEventListener('touchend',endJoy);joy.addEventListener('touchcancel',endJoy);
+
+const cam=document.getElementById('cam');let lx=0,ly=0;
+cam.addEventListener('touchstart',e=>{lx=e.touches[0].clientX;ly=e.touches[0].clientY;},{passive:true});
+cam.addEventListener('touchmove',e=>{
+  yaw-=(e.touches[0].clientX-lx)*0.007;
+  pitch=Math.max(0.05,Math.min(0.85,pitch+(e.touches[0].clientY-ly)*0.005));
+  lx=e.touches[0].clientX;ly=e.touches[0].clientY;
+},{passive:true});
+
+const bspr=document.getElementById('bspr'),bcar=document.getElementById('bcar');
+bspr.addEventListener('touchstart',e=>{e.preventDefault();spr=true;},{passive:false});
+bspr.addEventListener('touchend',()=>spr=false);
+function note(s){msg.textContent=s;msg.style.opacity=1;setTimeout(()=>msg.style.opacity=0,2500);}
+
+bcar.addEventListener('click',()=>{
+  if(!inCar){
+loop();
+}
+</script>
+</body>
+</html>
