@@ -1,0 +1,417 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>MTAA LIFE 4.0 - Kenya</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#17252b;color:white;font-family:Arial}
+canvas{display:block;width:100vw;height:100dvh}
+#hud{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;pointer-events:none}
+.panel{background:#101820e8;padding:9px;border-radius:10px;font-size:12px;line-height:1.7}
+#mission{position:absolute;top:104px;left:8px;background:#101820df;padding:9px;border-radius:9px;font-size:12px}
+#controls{position:absolute;bottom:12px;left:0;right:0;padding:0 12px;display:flex;justify-content:space-between;align-items:end}
+.pad{display:grid;grid-template-columns:48px 48px 48px;grid-template-rows:48px 48px 48px;gap:4px}
+button{background:#173449eF;color:white;border:1px solid #ffffff88;border-radius:12px;font-weight:bold;font-size:18px;touch-action:none}
+button:active{background:#ffb52e;color:#111}
+.pad button:nth-child(1){grid-column:2}
+.pad button:nth-child(2){grid-column:1;grid-row:2}
+.pad button:nth-child(3){grid-column:2;grid-row:2}
+.pad button:nth-child(4){grid-column:3;grid-row:2}
+.pad button:nth-child(5){grid-column:2;grid-row:3}
+.actions{display:flex;flex-direction:column;gap:8px}
+.actions button{width:85px;height:45px;font-size:12px}
+#message{position:absolute;top:45%;left:50%;transform:translate(-50%,-50%);background:#101820ee;padding:15px;border-radius:12px;display:none;text-align:center;min-width:190px}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+ <div class="panel">
+  <b>🏘️ MTAA LIFE 4.0</b><br>
+  🇰🇪 NAIROBI EDITION<br>
+  💰 KSh <span id="money">500</span><br>
+  ⭐ Wanted: <span id="wanted">0</span>
+ </div>
+ <div class="panel">
+  ❤️ Health: <span id="health">100</span><br>
+  🚶 <span id="status">ON FOOT</span><br>
+  🌤️ OPEN WORLD
+ </div>
+</div>
+
+<div id="mission">
+ 🎯 <b>MISSION 1</b><br>
+ Find the golden marker<br>
+ Reward: KSh 200
+</div>
+
+<div id="controls">
+ <div class="pad">
+  <button data-key="up">▲</button>
+  <button data-key="left">◀</button>
+  <button data-key="right">▶</button>
+  <button data-key="down">▼</button>
+ </div>
+ <div class="actions">
+  <button id="drive">🚘 ENTER</button>
+  <button id="jump">JUMP</button>
+  <button id="task">💼 JOB</button>
+ </div>
+</div>
+
+<div id="message"></div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let W,H,DPR;
+function resize(){
+ DPR=Math.min(devicePixelRatio||1,2);
+ W=innerWidth;H=innerHeight;
+ canvas.width=W*DPR;
+ canvas.height=H*DPR;
+ ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+resize();
+addEventListener("resize",resize);
+
+const player={x:0,z:0};
+const camera={x:0,z:0};
+let money=500,health=100,wanted=0;
+let driving=false,jump=0;
+let keys={};
+let missionDone=false;
+let policeTimer=0;
+let night=false;
+
+const cars=[
+ {x:95,z:15,color:"#f2bb24",name:"NGANYA",speed:0},
+ {x:-180,z:20,color:"#e33c35",name:"MATATU",speed:0},
+ {x:180,z:-140,color:"#eeeeee",name:"TAXI",speed:0},
+ {x:-250,z:180,color:"#2680c9",name:"POLICE",speed:0}
+];
+
+const police={x:-300,z:-300};
+const mission={x:240,z:180};
+
+function message(t){
+ const m=document.getElementById("message");
+ m.innerHTML=t;
+ m.style.display="block";
+ setTimeout(()=>m.style.display="none",2200);
+}
+
+function project(x,z,y=0){
+ const scale=Math.min(W/800,H/600);
+ return {
+  x:W/2+(x-camera.x-z+camera.z)*.72*scale,
+  y:H*.43+(x-camera.x+z-camera.z)*.36*scale-y*scale
+ };
+}
+
+function poly(points,color){
+ ctx.fillStyle=color;
+ ctx.beginPath();
+ points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+ ctx.closePath();ctx.fill();
+}
+
+function drawGround(){
+ ctx.fillStyle=night?"#273b35":"#679c50";
+ ctx.fillRect(0,0,W,H);
+ for(let x=-1000;x<=1000;x+=100){
+  let a=project(x,-1000),b=project(x,1000);
+  ctx.strokeStyle="#82ad63";
+  ctx.lineWidth=1;ctx.beginPath();
+  ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+ }
+ for(let z=-1000;z<=1000;z+=100){
+  let a=project(-1000,z),b=project(1000,z);
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+ }
+}
+
+function road(x,z,vertical){
+ const p=project(x,z);
+ const s=Math.min(W/800,H/600);
+ ctx.save();
+ ctx.translate(p.x,p.y);
+ ctx.fillStyle="#34393c";
+ if(vertical){
+  ctx.transform(1,.5,-1,.5,0,0);
+ }else{
+  ctx.transform(1,-.5,1,.5,0,0);
+ }
+ ctx.fillRect(-500*s,-18*s,1000*s,36*s);
+ ctx.fillStyle="#e5d28b";
+ for(let i=-480*s;i<500*s;i+=55*s)
+  ctx.fillRect(i,-1.5*s,27*s,3*s);
+ ctx.restore();
+}
+
+const buildings=[];
+const colors=["#d4a66d","#d9d5c8","#bd7956","#a6b69b","#d8bd7d","#9eafc4"];
+for(let x=-700;x<=700;x+=140){
+ for(let z=-700;z<=700;z+=140){
+  if(Math.abs(x)<100||Math.abs(z)<100)continue;
+  buildings.push({
+   x:x+Math.random()*25,
+   z:z+Math.random()*25,
+   h:45+Math.random()*110,
+   color:colors[Math.floor(Math.random()*colors.length)]
+  });
+ }
+}
+
+function building(b){
+ const p=project(b.x,b.z);
+ const s=Math.min(W/800,H/600);
+ let w=54*s,d=42*s,h=b.h*s;
+ poly([
+  {x:p.x,y:p.y},
+  {x:p.x+w,y:p.y+w*.35},
+  {x:p.x+w-d,y:p.y+w*.35+d*.35},
+  {x:p.x-d,y:p.y+d*.35}
+ ],"#aaa69b");
+ poly([
+  {x:p.x-d,y:p.y+d*.35},
+  {x:p.x+w-d,y:p.y+w*.35+d*.35},
+  {x:p.x+w-d,y:p.y+w*.35+d*.35-h},
+  {x:p.x-d,y:p.y+d*.35-h}
+ ],"#62594f");
+ poly([
+  {x:p.x+w,y:p.y+w*.35},
+  {x:p.x+w-d,y:p.y+w*.35+d*.35},
+  {x:p.x+w-d,y:p.y+w*.35+d*.35-h},
+  {x:p.x+w,y:p.y+w*.35-h}
+ ],"#454349");
+ poly([
+  {x:p.x-d,y:p.y+d*.35-h},
+  {x:p.x+w-d,y:p.y+w*.35+d*.35-h},
+  {x:p.x+w,y:p.y+w*.35-h},
+  {x:p.x,y:p.y-h}
+ ],b.color);
+ ctx.fillStyle="#b8d9e8";
+ for(let i=0;i<3;i++){
+  for(let j=0;j<2;j++){
+   ctx.fillRect(p.x-d+8*s+i*13*s,p.y+d*.35-h+12*s+j*17*s,7*s,9*s);
+  }
+ }
+}
+
+function vehicle(c){
+ const p=project(c.x,c.z);
+ const s=Math.min(W/800,H/600);
+ ctx.save();
+ ctx.translate(p.x,p.y);
+ ctx.fillStyle="#171717";
+ ctx.fillRect(-21*s,-11*s,42*s,23*s);
+ ctx.fillStyle=c.color;
+ ctx.fillRect(-19*s,-12*s,38*s,21*s);
+ ctx.fillStyle="#9ed3e8";
+ ctx.fillRect(-10*s,-9*s,20*s,13*s);
+ ctx.fillStyle="#161616";
+ ctx.fillRect(-15*s,-14*s,8*s,4*s);
+ ctx.fillRect(8*s,-14*s,8*s,4*s);
+ ctx.fillRect(-15*s,9*s,8*s,4*s);
+ ctx.fillRect(8*s,9*s,8*s,4*s);
+ ctx.restore();
+ if(c.name==="NGANYA"||c.name==="MATATU"){
+  ctx.fillStyle="white";
+  ctx.font="bold 10px Arial";
+  ctx.fillText(c.name,p.x-25,p.y-18);
+ }
+}
+
+function drawPlayer(){
+ const p=project(player.x,player.z,jump);
+ const s=Math.min(W/800,H/600);
+ ctx.fillStyle="#252525";
+ ctx.beginPath();ctx.ellipse(p.x,p.y+9*s,9*s,4*s,0,0,7);ctx.fill();
+ ctx.fillStyle="#171717";
+ ctx.fillRect(p.x-6*s,p.y-5*s,5*s,15*s);
+ ctx.fillRect(p.x+2*s,p.y-5*s,5*s,15*s);
+ ctx.fillStyle="#1672bd";
+ ctx.fillRect(p.x-9*s,p.y-22*s,18*s,19*s);
+ ctx.fillStyle="#925b3b";
+ ctx.beginPath();ctx.arc(p.x,p.y-27*s,7*s,0,7);ctx.fill();
+}
+
+function drawMarker(){
+ if(missionDone)return;
+ const p=project(mission.x,mission.z);
+ ctx.fillStyle="#ffd42a";
+ ctx.beginPath();
+ ctx.arc(p.x,p.y-18,12,0,7);
+ ctx.fill();
+ ctx.fillStyle="white";
+ ctx.font="bold 12px Arial";
+ ctx.fillText("MISSION",p.x-25,p.y-36);
+}
+
+function drawPolice(){
+ if(wanted<=0)return;
+ const p=project(police.x,police.z);
+ ctx.fillStyle="white";
+ ctx.fillRect(p.x-15,p.y-10,30,17);
+ ctx.fillStyle="red";
+ ctx.fillRect(p.x-12,p.y-14,10,5);
+ ctx.fillStyle="blue";
+ ctx.fillRect(p.x+2,p.y-14,10,5);
+ ctx.fillStyle="black";
+ ctx.font="bold 10px Arial";
+ ctx.fillText("POLICE",p.x-18,p.y-19);
+}
+
+function update(){
+ let dx=0,dz=0;
+ if(keys.up)dz-=1;
+ if(keys.down)dz+=1;
+ if(keys.left)dx-=1;
+ if(keys.right)dx+=1;
+ if(dx||dz){
+  const len=Math.hypot(dx,dz);
+  dx/=len;dz/=len;
+  const speed=driving?4:2;
+  player.x+=dx*speed;
+  player.z+=dz*speed;
+ }
+ if(jump>0)jump=Math.max(0,jump-1);
+ camera.x+=(player.x-camera.x)*.12;
+ camera.z+=(player.z-camera.z)*.12;
+
+ if(!missionDone&&Math.hypot(player.x-mission.x,player.z-mission.z)<35){
+  missionDone=true;
+  money+=200;
+  document.getElementById("mission").innerHTML="🏆 MISSION COMPLETE!";
+  message("🏆 MISSION COMPLETE!<br>+ KSh 200");
+ }
+
+ if(wanted>0){
+  const d=Math.hypot(player.x-police.x,player.z-police.z);
+  if(d>1){
+   police.x+=(player.x-police.x)/d*1.1;
+   police.z+=(player.z-police.z)/d*1.1;
+  }else{
+   health=Math.max(0,health-.1);
+  }
+  policeTimer++;
+  if(policeTimer>900){
+   wanted=0;policeTimer=0;
+   message("Police have stopped chasing you!");
+  }
+ }
+
+ document.getElementById("money").textContent=money;
+ document.getElementById("health").textContent=Math.floor(health);
+ document.getElementById("wanted").textContent="⭐".repeat(wanted);
+ document.getElementById("status").textContent=driving?"DRIVING":"ON FOOT";
+}
+
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ drawGround();
+ road(0,0,true);
+ road(0,0,false);
+ road(400,400,true);
+ road(-400,-400,false);
+
+ buildings.sort((a,b)=>(a.x+a.z)-(b.x+b.z));
+ buildings.forEach(building);
+ cars.forEach(vehicle);
+ drawMarker();
+ drawPolice();
+ if(!driving)drawPlayer();
+ else{
+  const p=project(player.x,player.z);
+  ctx.fillStyle="#fff";
+  ctx.font="bold 11px Arial";
+  ctx.fillText("YOU ARE DRIVING",p.x-35,p.y-25);
+ }
+}
+
+function loop(){
+ update();
+ draw();
+ requestAnimationFrame(loop);
+}
+loop();
+
+// Touch controls
+document.querySelectorAll("[data-key]").forEach(btn=>{
+ const k=btn.dataset.key;
+ btn.addEventListener("pointerdown",e=>{
+  e.preventDefault();keys[k]=true;
+ });
+ ["pointerup","pointercancel","pointerleave"].forEach(ev=>{
+  btn.addEventListener(ev,()=>keys[k]=false);
+ });
+});
+
+addEventListener("keydown",e=>{
+ const map={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",w:"up",s:"down",a:"left",d:"right"};
+ if(map[e.key])keys[map[e.key]]=true;
+});
+addEventListener("keyup",e=>{
+ const map={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",w:"up",s:"down",a:"left",d:"right"};
+ if(map[e.key])keys[map[e.key]]=false;
+});
+
+// Enter and exit nearest vehicle
+document.getElementById("drive").onclick=()=>{
+ if(!driving){
+  let nearest=null,best=75;
+  cars.forEach(c=>{
+   const d=Math.hypot(player.x-c.x,player.z-c.z);
+   if(d<best){best=d;nearest=c;}
+  });
+  if(!nearest){
+   message("🚘 Move closer to a vehicle!");
+   return;
+  }
+  driving=true;
+  player.car=nearest;
+  message("🚘 Vehicle entered!");
+ }else{
+  driving=false;
+  player.car=null;
+  message("🚶 You left the vehicle!");
+ }
+};
+
+// Keep vehicle under player while driving
+const originalUpdate=update;
+update=function(){
+ originalUpdate();
+ if(driving&&player.car){
+  player.car.x=player.x;
+  player.car.z=player.z;
+ }
+};
+
+document.getElementById("jump").onclick=()=>{
+ if(!driving){
+  jump=35;
+ }
+};
+
+document.getElementById("task").onclick=()=>{
+ if(money>=0){
+  money+=150;
+  document.getElementById("money").textContent=money;
+  message("💼 JOB COMPLETED!<br>+ KSh 150");
+  wanted=0;
+ }
+};
+
+setInterval(()=>{
+ night=!night;
+},60000);
+</script>
+</body>
+</html>
