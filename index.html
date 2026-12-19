@@ -1,0 +1,260 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>MTAA LIFE 3D - KENYA</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101820;color:white;font-family:Arial;overflow:hidden}
+#game{display:block;width:100vw;height:100dvh;background:#91b9cb}
+#hud{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:5px;pointer-events:none}
+.panel{background:#101820dd;padding:9px;border-radius:10px;font-size:12px}
+#controls{position:absolute;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;padding:0 18px}
+.pad{display:grid;grid-template-columns:repeat(3,52px);gap:5px}
+button{border:0;border-radius:12px;background:#ffffffcc;color:#111;font-size:21px;font-weight:bold;width:52px;height:48px;touch-action:none}
+.actions{display:flex;flex-direction:column;gap:7px}
+.actions button{font-size:13px;width:75px;background:#ffcc33}
+#message{position:absolute;top:75px;left:50%;transform:translateX(-50%);background:#111c;padding:8px 14px;border-radius:10px;font-size:12px}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+ <div class="panel">
+  🇰🇪 <b>MTAA LIFE</b><br>
+  Nairobi City
+ </div>
+ <div class="panel">
+  💰 KSh <span id="money">500</span><br>
+  ⭐ Level 1
+ </div>
+ <div class="panel">
+  Energy: <span id="energy">100</span>%
+ </div>
+</div>
+
+<div id="message">Welcome to Nairobi! Your life, your choices.</div>
+
+<div id="controls">
+ <div class="pad">
+  <span></span><button data-key="up">▲</button><span></span>
+  <button data-key="left">◀</button><button data-key="down">▼</button><button data-key="right">▶</button>
+ </div>
+ <div class="actions">
+  <button id="drive">DRIVE</button>
+  <button id="job">WORK</button>
+  <button id="food">FOOD</button>
+ </div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let W,H;
+function resize(){
+ W=canvas.width=innerWidth;
+ H=canvas.height=innerHeight;
+}
+addEventListener("resize",resize);
+resize();
+
+let player={x:0,z:0,angle:0};
+let money=500,energy=100;
+let driving=false;
+let keys={};
+let buildings=[];
+
+for(let i=0;i<90;i++){
+ buildings.push({
+  x:(Math.random()-.5)*28,
+  z:20+i*9,
+  w:3+Math.random()*5,
+  h:4+Math.random()*15,
+  color:["#b8a18b","#a5adb0","#c5c3b7","#9b8776"][i%4]
+ });
+}
+
+function text(t,x,y,size=15,color="white"){
+ ctx.fillStyle=color;
+ ctx.font="bold "+size+"px Arial";
+ ctx.fillText(t,x,y);
+}
+
+function project(x,y,z){
+ const depth=z-player.z;
+ if(depth<1)return null;
+ const f=H*.9/depth;
+ return {
+  x:W/2+(x-player.x)*f,
+  y:H*.48+(y-2)*f,
+  f
+ };
+}
+
+function draw(){
+ ctx.clearRect(0,0,W,H);
+
+ // Sky
+ let sky=ctx.createLinearGradient(0,0,0,H*.65);
+ sky.addColorStop(0,"#64a8d4");
+ sky.addColorStop(1,"#d9d5ae");
+ ctx.fillStyle=sky;
+ ctx.fillRect(0,0,W,H);
+
+ // Sun
+ ctx.fillStyle="#ffe6a0";
+ ctx.beginPath();ctx.arc(W*.82,H*.15,35,0,Math.PI*2);ctx.fill();
+
+ // Mountains
+ ctx.fillStyle="#667d78";
+ ctx.beginPath();
+ ctx.moveTo(0,H*.49);
+ for(let x=0;x<=W;x+=40)
+ ctx.lineTo(x,H*.37+Math.sin(x*.012)*30);
+ ctx.lineTo(W,H*.52);ctx.lineTo(0,H*.52);
+ ctx.fill();
+
+ // Ground
+ ctx.fillStyle="#77776a";
+ ctx.fillRect(0,H*.49,W,H*.51);
+
+ // Buildings
+ buildings.forEach(b=>{
+  let p=project(b.x,0,b.z);
+  if(!p||p.f<1)return;
+  let w=b.w*p.f,h=b.h*p.f;
+  ctx.fillStyle=b.color;
+  ctx.fillRect(p.x-w/2,p.y-h,w,h);
+  ctx.fillStyle="#655b51";
+  ctx.fillRect(p.x-w/2,p.y-h,w,5*p.f);
+  for(let yy=p.y-h+12*p.f;yy<p.y-5;yy+=18*p.f){
+   for(let xx=p.x-w/2+7*p.f;xx<p.x+w/2-4;xx+=15*p.f){
+    ctx.fillStyle="#263e50";
+    ctx.fillRect(xx,yy,7*p.f,9*p.f);
+   }
+  }
+ });
+
+ // Road
+ ctx.fillStyle="#34373a";
+ ctx.beginPath();
+ ctx.moveTo(W*.43,H*.49);
+ ctx.lineTo(W*.57,H*.49);
+ ctx.lineTo(W*1.3,H);
+ ctx.lineTo(-W*.3,H);
+ ctx.fill();
+
+ // Road lines
+ ctx.strokeStyle="#f5e7a3";
+ ctx.lineWidth=3;
+ ctx.setLineDash([25,25]);
+ ctx.beginPath();
+ ctx.moveTo(W*.5,H*.5);
+ ctx.lineTo(W*.5,H);
+ ctx.stroke();
+ ctx.setLineDash([]);
+
+ // Matatus
+ for(let i=0;i<5;i++){
+  let z=35+i*28;
+  let p=project((i%2?4:-4),0,z);
+  if(!p)continue;
+  let s=p.f*.8;
+  ctx.fillStyle=i%2?"#f1b52e":"#19a6a0";
+  ctx.fillRect(p.x-18*s,p.y-22*s,36*s,22*s);
+  ctx.fillStyle="#172b39";
+  ctx.fillRect(p.x-12*s,p.y-18*s,9*s,8*s);
+  ctx.fillRect(p.x+3*s,p.y-18*s,9*s,8*s);
+  ctx.fillStyle="#111";
+  ctx.fillRect(p.x-13*s,p.y,8*s,5*s);
+  ctx.fillRect(p.x+7*s,p.y,8*s,5*s);
+  if(s>1)text("NGANYA",p.x-18*s,p.y-25*s,8*s,"white");
+ }
+
+ // Player or car
+ if(driving){
+  ctx.fillStyle="#d62828";
+  ctx.fillRect(W/2-29,H*.78,58,48);
+  ctx.fillStyle="#bce7ef";
+  ctx.fillRect(W/2-20,H*.785,40,16);
+  ctx.fillStyle="#111";
+  ctx.fillRect(W/2-25,H*.82,10,14);
+  ctx.fillRect(W/2+15,H*.82,10,14);
+ }else{
+  ctx.fillStyle="#171b29";
+  ctx.fillRect(W/2-10,H*.77,20,45);
+  ctx.fillStyle="#e2a477";
+  ctx.beginPath();ctx.arc(W/2,H*.735,12,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#20202b";
+  ctx.fillRect(W/2-12,H*.715,24,7);
+  ctx.fillStyle="#fff";
+  ctx.fillRect(W/2-17,H*.81,12,22);
+  ctx.fillRect(W/2+5,H*.81,12,22);
+ }
+
+ requestAnimationFrame(draw);
+}
+
+function update(){
+ let speed=driving?0.8:0.35;
+ if(keys.up){player.z+=speed;energy=Math.max(0,energy-.002)}
+ if(keys.down)player.z-=speed;
+ if(keys.left)player.x-=speed;
+ if(keys.right)player.x+=speed;
+ player.x=Math.max(-9,Math.min(9,player.x));
+ document.getElementById("money").textContent=money;
+ document.getElementById("energy").textContent=Math.floor(energy);
+}
+
+setInterval(update,30);
+draw();
+
+// Touch controls
+document.querySelectorAll("[data-key]").forEach(btn=>{
+ const k=btn.dataset.key;
+ btn.addEventListener("pointerdown",e=>{e.preventDefault();keys[k]=true});
+ ["pointerup","pointerleave","pointercancel"].forEach(ev=>
+ btn.addEventListener(ev,()=>keys[k]=false));
+});
+
+// Keyboard controls
+addEventListener("keydown",e=>{
+ const map={ArrowUp:"up",w:"up",ArrowDown:"down",s:"down",
+ ArrowLeft:"left",a:"left",ArrowRight:"right",d:"right"};
+ if(map[e.key])keys[map[e.key]]=true;
+});
+addEventListener("keyup",e=>{
+ const map={ArrowUp:"up",w:"up",ArrowDown:"down",s:"down",
+ ArrowLeft:"left",a:"left",ArrowRight:"right",d:"right"};
+ if(map[e.key])keys[map[e.key]]=false;
+});
+
+// Game actions
+document.getElementById("drive").onclick=()=>{
+ driving=!driving;
+ document.getElementById("message").textContent=
+ driving?"You are driving around Nairobi!":"You are walking in Nairobi!";
+};
+
+document.getElementById("job").onclick=()=>{
+ money+=200;
+ document.getElementById("message").textContent="Job completed! You earned KSh 200.";
+};
+
+document.getElementById("food").onclick=()=>{
+ if(money>=50){
+  money-=50;
+  energy=Math.min(100,energy+30);
+  document.getElementById("message").textContent="You bought food. Energy restored!";
+ }else{
+  document.getElementById("message").textContent="Not enough money!";
+ }
+};
+</script>
+</body>
+</html>
